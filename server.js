@@ -57,7 +57,23 @@ function play(R,i,cards){
     R.turn=R.leader=w;R.msg=R.ps[w].name+' takes the trick';
     if(R.ps.some(q=>!q.hand.length)){ // leftover cards (uneven stock) go to the last trick winner
       R.pts[t]+=R.ps.flatMap(q=>q.hand).reduce((s,c)=>s+PTS[rank(c)],0);R.ps.forEach(q=>q.hand=[]);endRound(R);}}}
-function send(R){R.ps.forEach((p,i)=>{if(p.ws.readyState!=1)return;p.ws.send(JSON.stringify({
+function doSwap(R,i){if(R.phase!='play'||R.turn!=i||!R.stock.length)return;
+  const h=R.ps[i].hand,six=h.find(c=>rank(c)==0&&suit(c)==R.trump);
+  if(six===undefined||six==R.trumpCard)return;
+  h[h.indexOf(six)]=R.trumpCard;R.stock[R.stock.length-1]=six;R.trumpCard=six;
+  R.msg=R.ps[i].name+' swapped the 6 for the trump card';}
+function botMove(R){const i=R.turn,p=R.ps[i];if(R.phase!='play'||!p||!p.bot)return;
+  doSwap(R,i);const tr=R.trump,h=p.hand;
+  const val=c=>PTS[rank(c)]+(suit(c)==tr?20:0)+rank(c)*.1;
+  const low=[...h].sort((a,b)=>val(a)-val(b));let cards;
+  if(!R.table.length)cards=[low[0]];
+  else{const used=new Set(),sol=[];
+    for(const b of R.best.cards){const c=low.find(x=>!used.has(x)&&beats(x,b,tr));if(c===undefined)break;used.add(c);sol.push(c)}
+    cards=sol.length==R.need&&setBeats(sol,R.best.cards,tr)?sol:low.slice(0,R.need);}
+  play(R,i,cards);}
+function tick(R){if(R.bt||R.phase!='play'||!R.ps[R.turn]||!R.ps[R.turn].bot)return;
+  R.bt=setTimeout(()=>{R.bt=0;botMove(R);send(R)},700)}
+function send(R){tick(R);R.ps.forEach((p,i)=>{if(p.ws.readyState!=1)return;p.ws.send(JSON.stringify({
   me:i,host:R.host,room:R.code,phase:R.phase,msg:R.msg,
   players:R.ps.map((q,j)=>({name:q.name,n:q.hand.length,team:R.phase=='lobby'?0:teamOf(R,j)})),
   hand:p.hand,table:R.table||[],turn:R.turn,need:R.need,trump:R.trump,trumpCard:R.trumpCard,
@@ -73,13 +89,10 @@ wss.on('connection',ws=>{let R=null,me=null;
     if(m.t=='start'&&i==R.host&&R.phase=='lobby'&&R.ps.length>=2){R.match=Array(nTeams(R)).fill(0);deal(R)}
     else if(m.t=='next'&&i==R.host&&R.phase=='roundEnd')deal(R);
     else if(m.t=='play')play(R,i,m.cards);
-    else if(m.t=='swap'&&R.phase=='play'&&R.turn==i&&R.stock.length){
-      const six=R.ps[i].hand.find(c=>rank(c)==0&&suit(c)==R.trump);
-      if(six!==undefined&&six!=R.trumpCard){const old=R.trumpCard,h=R.ps[i].hand;
-        h[h.indexOf(six)]=old;R.stock[R.stock.length-1]=six;R.trumpCard=six;
-        R.msg=R.ps[i].name+' swapped the 6 for the trump card';}}
+    else if(m.t=='swap')doSwap(R,i);
+    else if(m.t=='addbot'&&i==R.host&&R.phase=='lobby'&&R.ps.length<6)R.ps.push({bot:true,name:'Bot '+(R.ps.length),hand:[],ws:{readyState:0,send(){}}});
     send(R)});
   ws.on('close',()=>{if(!R)return;const i=R.ps.indexOf(me);
-    if(R.phase=='lobby'){R.ps.splice(i,1);R.host=0;if(!R.ps.length)delete rooms[R.code];else send(R)}
-    else{R.msg=me.name+' disconnected';send(R);if(R.ps.every(p=>p.ws.readyState!=1))delete rooms[R.code]}})});
+    if(R.phase=='lobby'){R.ps.splice(i,1);R.host=0;if(!R.ps.some(p=>!p.bot))delete rooms[R.code];else send(R)}
+    else{R.msg=me.name+' disconnected';send(R);if(R.ps.every(p=>p.ws.readyState!=1)){clearTimeout(R.bt);delete rooms[R.code]}}})});
 server.listen(process.env.PORT||3000,()=>console.log('Kozel on :'+(process.env.PORT||3000)));

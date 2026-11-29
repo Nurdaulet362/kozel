@@ -13,19 +13,20 @@ button{background:#f5c542;color:#222;font-weight:700;cursor:pointer}button:disab
 .s{font-size:14px;opacity:.9}.hide{display:none}
 </style></head><body><div class="w"><h1>KOZEL</h1>
 <div id="join"><div class="row"><input id="nm" placeholder="Your name" maxlength="16"><input id="rm" placeholder="Room code" maxlength="12">
-<button onclick="go()">Join / Create room</button></div><div class="s">Type any code to create a room, share it with friends. 2–6 players.</div></div>
+<button onclick="go()">Join / Create room</button><button onclick="go(true)">Play vs bots</button></div><div class="s">Type any code to create a room, share it with friends. 2–6 players.</div></div>
 <div id="g" class="hide"><div class="s" id="info"></div><div class="row" id="pl"></div>
 <div class="tbl" id="tb"></div><div class="s" id="msg"></div>
 <div class="row" id="hand" style="margin:24px 0 8px"></div>
-<div class="row"><button id="pb" onclick="playSel()">Play selected</button><button id="sw" class="hide" onclick="send({t:'swap'})">Swap 6 for trump</button><button id="st" class="hide" onclick="send({t:'start'})">Start game</button><button id="nx" class="hide" onclick="send({t:'next'})">Next round</button></div></div></div>
+<div class="row"><button id="pb" onclick="playSel()">Play selected</button><button id="sw" class="hide" onclick="send({t:'swap'})">Swap 6 for trump</button><button id="ab" class="hide" onclick="send({t:'addbot'})">Add bot</button><button id="st" class="hide" onclick="send({t:'start'})">Start game</button><button id="nx" class="hide" onclick="send({t:'next'})">Next round</button></div></div></div>
 <script>
 let ws,S,sel=new Set();const SU=['♠','♥','♦','♣'];
 const $=id=>document.getElementById(id);$('rm').value=location.hash.slice(1);
 function send(o){ws.send(JSON.stringify(o))}
-function go(){const name=$('nm').value.trim()||'Player',room=$('rm').value.trim();if(!room)return;location.hash=room;
+let auto=false;
+function go(solo){const name=$('nm').value.trim()||'Player';let room=$('rm').value.trim();auto=!!solo;if(solo)room='SOLO'+Math.random().toString(36).slice(2,7).toUpperCase();if(!room)return;location.hash=room;
  ws=new WebSocket(location.origin.replace('http','ws'));
  ws.onopen=()=>send({t:'join',name,room});
- ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.err){alert(d.err);return}S=d;sel.clear();render()};
+ ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.err){alert(d.err);return}S=d;sel.clear();if(auto&&S.phase=='lobby'){auto=false;send({t:'addbot'});send({t:'addbot'});send({t:'addbot'});send({t:'start'});return}render()};
  ws.onclose=()=>{$('msg').textContent='Disconnected'}}
 function card(c,ch){const s=c/9|0,r=S.ranks[c%9];const d=document.createElement('div');
  d.className='card'+(s==1||s==2?' r':'')+(s==S.trump?' tr':'');d.textContent=r+SU[s];return d}
@@ -43,6 +44,7 @@ function render(){$('join').classList.add('hide');$('g').classList.remove('hide'
   d.onclick=()=>{sel.has(c)?sel.delete(c):sel.add(c);d.classList.toggle('sel')};$('hand').append(d)});
  $('pb').classList.toggle('hide',S.phase!='play');$('pb').disabled=!mine;
  $('sw').classList.toggle('hide',!(mine&&S.stock>0&&S.hand.some(c=>c%9==0&&c/9|0==S.trump&&c!=S.trumpCard)));
+ $('ab').classList.toggle('hide',!(lobby&&S.me==S.host&&S.players.length<6));
  $('st').classList.toggle('hide',!(lobby&&S.me==S.host));$('st').disabled=S.players.length<2;
  $('nx').classList.toggle('hide',!(S.phase=='roundEnd'&&S.me==S.host))}
 </script></body></html>
