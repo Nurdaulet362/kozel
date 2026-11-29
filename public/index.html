@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>KOZEL</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:#0d5c3a;color:#fff;min-height:100vh}
+.w{max-width:900px;margin:0 auto;padding:16px}h1{margin:0 0 8px;letter-spacing:4px}
+input,button{font-size:16px;padding:10px 14px;border-radius:8px;border:0;margin:4px 4px 4px 0}
+button{background:#f5c542;color:#222;font-weight:700;cursor:pointer}button:disabled{opacity:.4}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{display:inline-flex;align-items:center;justify-content:center;width:54px;height:78px;background:#fff;color:#111;border-radius:8px;font-weight:700;font-size:20px;box-shadow:0 2px 4px #0006;cursor:pointer;user-select:none}
+.card.r{color:#c0182b}.card.sel{transform:translateY(-14px);outline:3px solid #f5c542}.card.tr{background:#fff7d6}
+.p{background:#0004;padding:6px 10px;border-radius:8px}.p.turn{outline:2px solid #f5c542}
+.t0{border-left:6px solid #5ab0ff}.t1{border-left:6px solid #ff7a7a}.t2{border-left:6px solid #9bff7a}.t3{border-left:6px solid #d58aff}.t4{border-left:6px solid #ffb35a}.t5{border-left:6px solid #fff}
+.tbl{min-height:100px;background:#0003;border-radius:12px;padding:10px;margin:10px 0}
+.s{font-size:14px;opacity:.9}.hide{display:none}
+</style></head><body><div class="w"><h1>KOZEL</h1>
+<div id="join"><div class="row"><input id="nm" placeholder="Your name" maxlength="16"><input id="rm" placeholder="Room code" maxlength="12">
+<button onclick="go()">Join / Create room</button></div><div class="s">Type any code to create a room, share it with friends. 2–6 players.</div></div>
+<div id="g" class="hide"><div class="s" id="info"></div><div class="row" id="pl"></div>
+<div class="tbl" id="tb"></div><div class="s" id="msg"></div>
+<div class="row" id="hand" style="margin:24px 0 8px"></div>
+<div class="row"><button id="pb" onclick="playSel()">Play selected</button><button id="sw" class="hide" onclick="send({t:'swap'})">Swap 6 for trump</button><button id="st" class="hide" onclick="send({t:'start'})">Start game</button><button id="nx" class="hide" onclick="send({t:'next'})">Next round</button></div></div></div>
+<script>
+let ws,S,sel=new Set();const SU=['♠','♥','♦','♣'];
+const $=id=>document.getElementById(id);$('rm').value=location.hash.slice(1);
+function send(o){ws.send(JSON.stringify(o))}
+function go(){const name=$('nm').value.trim()||'Player',room=$('rm').value.trim();if(!room)return;location.hash=room;
+ ws=new WebSocket(location.origin.replace('http','ws'));
+ ws.onopen=()=>send({t:'join',name,room});
+ ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.err){alert(d.err);return}S=d;sel.clear();render()};
+ ws.onclose=()=>{$('msg').textContent='Disconnected'}}
+function card(c,ch){const s=c/9|0,r=S.ranks[c%9];const d=document.createElement('div');
+ d.className='card'+(s==1||s==2?' r':'')+(s==S.trump?' tr':'');d.textContent=r+SU[s];return d}
+function playSel(){send({t:'play',cards:[...sel]})}
+function render(){$('join').classList.add('hide');$('g').classList.remove('hide');
+ const lobby=S.phase=='lobby',mine=S.me==S.turn&&S.phase=='play';
+ $('info').textContent=`Room ${S.room} · `+(lobby?'lobby':`Trump card ${S.ranks[S.trumpCard%9]}${SU[S.trump]} · Stock ${S.stock} · Round pts ${S.pts.join(' : ')} · Match ${S.match.join(' : ')} (to 24) · spas ${S.spas}`);
+ $('pl').innerHTML='';S.players.forEach((p,i)=>{const d=document.createElement('div');
+  d.className=`p t${p.team}`+(i==S.turn&&S.phase=='play'?' turn':'');d.textContent=`${p.name}${i==S.me?' (you)':''}${lobby?'':' · '+p.n+' cards'}`;$('pl').append(d)});
+ $('tb').innerHTML='';S.table.forEach(x=>{const b=document.createElement('div');b.className='row';b.style.marginBottom='6px';
+  const n=document.createElement('span');n.className='s';n.textContent=S.players[x.p].name+':';b.append(n);x.cards.forEach(c=>b.append(card(c)));$('tb').append(b)});
+ if(S.last&&!S.table.length){const n=document.createElement('div');n.className='s';n.textContent='Last trick won by '+S.players[S.last.winner].name;$('tb').append(n)}
+ $('msg').textContent=S.msg+(S.phase=='play'?(mine?(S.need?` — your turn: play ${S.need} card(s)`:' — your lead: same rank or same suit'):''):'');
+ $('hand').innerHTML='';[...S.hand].sort((a,b)=>(a/9|0)-(b/9|0)||a%9-b%9).forEach(c=>{const d=card(c);
+  d.onclick=()=>{sel.has(c)?sel.delete(c):sel.add(c);d.classList.toggle('sel')};$('hand').append(d)});
+ $('pb').classList.toggle('hide',S.phase!='play');$('pb').disabled=!mine;
+ $('sw').classList.toggle('hide',!(mine&&S.stock>0&&S.hand.some(c=>c%9==0&&c/9|0==S.trump&&c!=S.trumpCard)));
+ $('st').classList.toggle('hide',!(lobby&&S.me==S.host));$('st').disabled=S.players.length<2;
+ $('nx').classList.toggle('hide',!(S.phase=='roundEnd'&&S.me==S.host))}
+</script></body></html>
